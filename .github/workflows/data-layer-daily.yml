@@ -1,0 +1,34 @@
+name: data-layer-daily
+# Runs from the default branch only (GitHub rule for scheduled workflows). Also runnable by hand.
+on:
+  schedule: [{ cron: "17 9 * * *" }]   # 09:17 UTC daily; NHTSA refreshes its flat files overnight
+  workflow_dispatch:
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r data_layer/requirements.txt
+      - name: Test first (a broken pipeline must not ingest)
+        run: python -m pytest -q data_layer/tests
+      - name: Restore raw snapshots
+        uses: actions/cache/restore@v4
+        with: { path: data/raw, key: nhtsa-raw-never-hit, restore-keys: "nhtsa-raw-" }
+      - name: Fetch -> raw snapshot -> staging -> core -> checks
+        run: python data_layer/run.py daily --min-core-rows 1000000 | tee daily.log
+      - name: Save raw snapshots
+        if: always()
+        uses: actions/cache/save@v4
+        with: { path: data/raw, key: "nhtsa-raw-${{ github.run_id }}" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: daily-report
+          retention-days: 30
+          path: |
+            daily.log
+            data/raw/manifest.jsonl
+            data/raw/run_log.jsonl

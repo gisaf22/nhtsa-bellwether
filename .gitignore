@@ -220,3 +220,7 @@ __marimo__/
 samples/
 cache/
 *.parquet
+
+# data layer outputs
+data/
+data_nhtsa/
